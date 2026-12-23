@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#14222b;overflow:hidden;touch-action:none;user-select:none;font-family:sans-serif;color:#efe6d2}
+canvas{position:absolute;inset:0;margin:auto}
+#joy,#act{position:fixed;bottom:18px;width:110px;height:110px;border-radius:50%;border:2px solid #efe6d288}
+#joy{left:18px}#knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#efe6d2aa}
+#act{right:18px;background:#a3303acc;color:#efe6d2;font-size:18px;font-weight:bold}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#14222bf2;padding:16px}
+#menu h1{font:700 38px serif;margin:0 0 10px}#menu p{max-width:520px;line-height:1.5;margin:0 0 16px}
+#menu button{padding:12px 34px;font-size:18px;border:0;background:#d8b25a;color:#14222b;font-weight:bold}
+</style></head><body>
+<canvas id="c" width="800" height="480"></canvas>
+<div id="joy"><div id="knob"></div></div><button id="act">AKSI</button>
+<div id="menu"><h1 id="h">Bayang Senyap</h1><p id="p">Kamu agen Elang. Lumpuhkan bos sindikat (merah), lalu kabur lewat pintu hijau. Hindari sorot pandang penjaga. Tekan AKSI dari belakang untuk melumpuhkan, atau di dekat seragam (kuning) untuk menyamar. Jangan biarkan tubuh penjaga terlihat.</p><button id="go">Mulai misi</button></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),$=id=>document.getElementById(id);
+const S=40;
+const LEVELS=[
+{n:'Gudang Pelabuhan',w:[[4,3,4,1],[12,3,4,1],[4,8,4,1],[12,8,4,1],[9,5,2,2]],u:[10,10],t:[17,4,17,7],G:[[3,2,16,2],[16,9,6,9]]},
+{n:'Vila Pegunungan',w:[[4,3,4,1],[12,3,4,1],[4,8,4,1],[12,8,4,1],[9,5,2,2],[6,5,1,3],[13,4,1,3]],u:[4,5],t:[16,5,18,5],G:[[3,2,16,2],[17,9,6,9],[10,1,10,4]]},
+{n:'Menara Kota',w:[[4,3,3,1],[12,3,4,1],[4,8,4,1],[12,8,3,1],[9,5,2,2],[6,4,1,3],[13,5,1,3]],u:[10,10],t:[17,3,17,8],G:[[3,2,16,2],[17,9,6,9],[2,3,2,8],[15,5,15,7]]}];
+let lv=0,walls,P,E,U,npcs,alarm,run=false,jx=0,jy=0,keys={},last=0;
+const mid=v=>v*S+S/2;
+function actor(p,speed,target){const a={x:mid(p[0]),y:mid(p[1]),path:[[mid(p[0]),mid(p[1])],[mid(p[2]),mid(p[3])]],i:1,a:0,v:speed,t:target,down:false,wait:0};a.a=Math.atan2(a.path[1][1]-a.y,a.path[1][0]-a.x);return a}
+function load(){const L=LEVELS[lv];
+ walls=[[0,0,20,1],[0,11,20,1],[0,0,1,12],[19,0,1,12],...L.w];
+ P={x:mid(1),y:mid(10),a:0,dis:false};E={x:mid(1),y:mid(1)};U={x:mid(L.u[0]),y:mid(L.u[1])};
+ npcs=L.G.map(p=>actor(p,55+lv*8,false));npcs.push(actor(L.t,35,true));alarm=0;jx=jy=0;keys={}}
+const solid=(x,y)=>walls.some(w=>x>=w[0]*S&&x<(w[0]+w[2])*S&&y>=w[1]*S&&y<(w[1]+w[3])*S);
+const free=(x,y)=>![[-11,-11],[11,-11],[-11,11],[11,11]].some(o=>solid(x+o[0],y+o[1]));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const diff=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+function sees(n,o,range){const d=dist(n,o);if(d>range)return false;
+ const an=Math.atan2(o.y-n.y,o.x-n.x);if(diff(an,n.a)>0.6&&d>24)return false;
+ for(let s=0;s<d;s+=6)if(solid(n.x+Math.cos(an)*s,n.y+Math.sin(an)*s))return false;return true}
+const target=()=>npcs.find(n=>n.t);
+function action(){if(!run)return;
+ if(!P.dis&&dist(P,U)<36){P.dis=true;return}
+ const n=npcs.find(n=>!n.down&&dist(P,n)<44&&!sees(n,P,50));if(n)n.down=true}
+function end(win){run=false;
+ $('h').textContent=win?(lv==2?'Semua misi tuntas':'Misi berhasil'):'Kamu ketahuan';
+ if(win)lv=(lv+1)%3;
+ $('p').textContent='Misi berikutnya: '+LEVELS[lv].n;
+ $('go').textContent=win?'Lanjut':'Coba lagi';$('menu').style.display='flex'}
+function update(dt){
+ let x=jx+(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),y=jy+(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
+ const m=Math.hypot(x,y);if(m>.15){const k=110*dt/Math.max(1,m);if(free(P.x+x*k,P.y))P.x+=x*k;if(free(P.x,P.y+y*k))P.y+=y*k;P.a=Math.atan2(y,x)}
+ let seen=false;
+ for(const n of npcs){if(n.down)continue;
+  if(n.wait>0)n.wait-=dt;else{const q=n.path[n.i],dx=q[0]-n.x,dy=q[1]-n.y,d=Math.hypot(dx,dy);
+   if(d<2){n.i^=1;n.wait=1.2}else{n.a=Math.atan2(dy,dx);const k=Math.min(d,n.v*dt);n.x+=dx/d*k;n.y+=dy/d*k}
+   if(n.wait>0){const r=n.path[n.i];n.a=Math.atan2(r[1]-n.y,r[0]-n.x)}}
+  if(!n.t&&(sees(n,P,P.dis?55:170)||npcs.some(b=>b.down&&!b.t&&sees(n,b,150))))seen=true}
+ alarm=Math.max(0,alarm+(seen?dt*1.5:-dt*.6));
+ if(alarm>=1)end(false);else if(target().down&&dist(P,E)<28)end(true)}
+function dot(o,col){g.fillStyle=col;g.beginPath();g.arc(o.x,o.y,13,0,7);g.fill();
+ if(o.a!==undefined){g.strokeStyle='#14222b';g.lineWidth=4;g.beginPath();g.moveTo(o.x,o.y);g.lineTo(o.x+Math.cos(o.a)*13,o.y+Math.sin(o.a)*13);g.stroke()}}
+function draw(){g.fillStyle='#2d4450';g.fillRect(0,0,800,480);
+ g.fillStyle='#14222b';walls.forEach(w=>g.fillRect(w[0]*S,w[1]*S,w[2]*S,w[3]*S));
+ g.fillStyle=target().down?'#5fbf7a':'#456';g.fillRect(E.x-18,E.y-18,36,36);
+ if(!P.dis){g.fillStyle='#d8b25a';g.fillRect(U.x-10,U.y-12,20,24)}
+ for(const n of npcs){if(n.down||n.t)continue;g.fillStyle=alarm>0?'#ff6b5055':'#efe6d22a';g.beginPath();g.moveTo(n.x,n.y);
+  const R=P.dis?55:170;for(let a=-.6;a<=.61;a+=.06){let d=0;while(d<R&&!solid(n.x+Math.cos(n.a+a)*d,n.y+Math.sin(n.a+a)*d))d+=5;g.lineTo(n.x+Math.cos(n.a+a)*d,n.y+Math.sin(n.a+a)*d)}g.fill()}
+ for(const n of npcs){g.globalAlpha=n.down?.35:1;dot(n,n.t?'#a3303a':'#6f9fc4')}g.globalAlpha=1;
+ dot(P,P.dis?'#d8b25a':'#efe6d2');
+ g.fillStyle='#efe6d2';g.font='16px sans-serif';g.fillText(LEVELS[lv].n+(target().down?': target lumpuh, ke pintu hijau':': cari target merah'),48,26);
+ g.fillStyle='#ff6b50';g.fillRect(620,14,Math.min(1,alarm)*140,12);g.strokeStyle='#efe6d2';g.lineWidth=1;g.strokeRect(620,14,140,12)}
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(run)update(dt);draw();requestAnimationFrame(loop)}
+function fit(){const k=Math.min(innerWidth/800,innerHeight/480);c.style.width=800*k+'px';c.style.height=480*k+'px'}
+const joy=$('joy'),knob=$('knob');let pid=null;
+function move(e){if(e.pointerId!==pid)return;const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-55)/45,y=(e.clientY-r.top-55)/45;const m=Math.max(1,Math.hypot(x,y));jx=x/m;jy=y/m;knob.style.transform=`translate(${jx*35}px,${jy*35}px)`}
+joy.onpointerdown=e=>{pid=e.pointerId;joy.setPointerCapture(pid);move(e)};joy.onpointermove=move;
+joy.onpointerup=joy.onpointercancel=()=>{pid=null;jx=jy=0;knob.style.transform=''};
+$('act').onpointerdown=action;
+onkeydown=e=>{keys[e.key]=true;if(e.key===' ')action()};onkeyup=e=>keys[e.key]=false;
+$('go').onclick=()=>{load();run=true;$('menu').style.display='none'};
+onresize=fit;fit();load();requestAnimationFrame(loop);
+</script></body></html>
